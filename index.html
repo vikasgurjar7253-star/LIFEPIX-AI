@@ -3,96 +3,125 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>LIFEPIX-AI | All-in-One AI Studio</title>
+  <title>LIFEPIX-AI | Creative AI Studio</title>
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
 
+  <!-- Subtle 3D Particle Glow Background -->
   <canvas id="bg-3d-canvas"></canvas>
 
+  <!-- Main Mobile App Frame -->
   <div class="app-shell">
 
-    <header class="top-bar">
-      <div class="brand">
-        <span class="brand-dot"></span>
-        <h1>LIFEPIX<span>-AI</span></h1>
+    <!-- Top Greeting & Notification Bar -->
+    <header class="welcome-header">
+      <div class="user-info">
+        <div class="avatar-ring">V</div>
+        <div>
+          <span class="welcome-sub">Welcome 👋</span>
+          <h2 class="user-name">Vikas • LIFEPIX-AI</h2>
+        </div>
       </div>
-      <div class="status-pill">Beta v0.1</div>
+      <button class="circle-icon-btn" title="Status">🔔</button>
     </header>
 
+    <!-- Main Scrollable Area -->
     <main class="main-content" id="main-screen">
-      
-      <section class="hero-card">
-        <span class="badge">3D Futuristic Studio</span>
-        <h2>Create Beyond Imagination</h2>
-        <p>AI Video, Images, Notes aur Smart Tools — sab ek hi mobile app mein.</p>
-      </section>
 
-      <section class="tools-section">
-        <h3 class="section-title">AI Studios</h3>
+      <!-- Big Hero Title & Search Button -->
+      <div class="hero-title-row">
+        <h1>Your AI Creative<br>Journey Starts Up</h1>
+        <button class="circle-icon-btn search-btn" onclick="switchTab('notes')">🔍</button>
+      </div>
 
-        <div class="tools-grid">
-          <div class="tool-card" data-tab="video">
-            <div class="card-top">
-              <span class="tool-icon">🎬</span>
-              <span class="tag preview">UI Preview</span>
-            </div>
-            <h4>AI Video Studio</h4>
-            <p>Text-to-Video & Photo-to-Video (~15s)</p>
-          </div>
+      <!-- Horizontal Quick Action Pills -->
+      <div class="quick-pills">
+        <button class="pill-btn" onclick="switchTab('video')">🎬 Generate Video</button>
+        <button class="pill-btn" onclick="switchTab('image')">🖼️ Generate Image</button>
+        <button class="pill-btn" onclick="switchTab('notes')">📝 AI Notes</button>
+        <button class="pill-btn" onclick="switchTab('voice')">🎙️ AI Voice</button>
+      </div>
 
-          <div class="tool-card" data-tab="image">
-            <div class="card-top">
-              <span class="tool-icon">🖼️</span>
-              <span class="tag preview">UI Preview</span>
-            </div>
-            <h4>AI Image Studio</h4>
-            <p>Text se HD AI images aur art banayein</p>
-          </div>
+      <!-- Start Creating Section -->
+      <div class="section-header">
+        <h3>Start Creating</h3>
+        <span class="beta-tag">UI Preview</span>
+      </div>
 
-          <div class="tool-card" data-tab="notes">
-            <div class="card-top">
-              <span class="tool-icon">📝</span>
-              <span class="tag next">Next Build</span>
-            </div>
-            <h4>AI Notes & Study</h4>
-            <p>Smart notes, summaries aur study help</p>
-          </div>
-
-          <div class="tool-card" data-tab="vision">
-            <div class="card-top">
-              <span class="tool-icon">👁️</span>
-              <span class="tag preview">UI Preview</span>
-            </div>
-            <h4>AI Vision & Voice</h4>
-            <p>Photo analysis aur voice assistant</p>
-          </div>
+      <!-- Large Featured Gradient Card (AI Video Studio) -->
+      <div class="featured-card" onclick="switchTab('video')">
+        <div class="featured-top">
+          <span class="glass-icon">🎬</span>
+          <span class="arrow-circle">↗</span>
         </div>
-      </section>
+        <div class="wave-visual"></div>
+        <div class="featured-text">
+          <h4>AI Video Studio (~15s)</h4>
+          <p>Text-to-Video & Photo-to-Video</p>
+        </div>
+      </div>
+
+      <!-- Two Side-by-Side Studio Cards -->
+      <div class="studio-grid">
+        <div class="studio-card" onclick="switchTab('image')">
+          <div class="card-top">
+            <span class="glass-icon">🖼️</span>
+            <span class="arrow-circle">↗</span>
+          </div>
+          <h4>Image Studio</h4>
+          <p>Create Stunning Visuals</p>
+        </div>
+
+        <div class="studio-card active-next" onclick="switchTab('notes')">
+          <div class="card-top">
+            <span class="glass-icon">📝</span>
+            <span class="arrow-circle">↗</span>
+          </div>
+          <h4>AI Notes & Study</h4>
+          <p>Next Feature Build</p>
+        </div>
+      </div>
+
+      <!-- Recent Files / Tools List -->
+      <div class="section-header">
+        <h3>More AI Tools</h3>
+        <span class="see-all" onclick="switchTab('creations')">Saved</span>
+      </div>
+
+      <div class="recent-list">
+        <div class="list-item" onclick="switchTab('voice')">
+          <div class="list-left">
+            <span class="list-icon purple">🎙️</span>
+            <div>
+              <h5>AI Voice & Vision</h5>
+              <p>Voice assistant & photo analysis (Preview)</p>
+            </div>
+          </div>
+          <span class="arrow-circle">↗</span>
+        </div>
+
+        <div class="list-item" onclick="switchTab('docs')">
+          <div class="list-left">
+            <span class="list-icon blue">📄</span>
+            <div>
+              <h5>Documents & Assistant</h5>
+              <p>Smart summaries & daily tasks (Preview)</p>
+            </div>
+          </div>
+          <span class="arrow-circle">↗</span>
+        </div>
+      </div>
 
     </main>
 
-    <nav class="bottom-nav">
-      <button class="nav-btn active" data-target="home">
-        <span>🏠</span>
-        <small>Home</small>
-      </button>
-      <button class="nav-btn" data-target="video">
-        <span>🎬</span>
-        <small>Video</small>
-      </button>
-      <button class="nav-btn" data-target="image">
-        <span>🖼️</span>
-        <small>Image</small>
-      </button>
-      <button class="nav-btn" data-target="notes">
-        <span>📝</span>
-        <small>Notes</small>
-      </button>
-      <button class="nav-btn" data-target="creations">
-        <span>✨</span>
-        <small>Saved</small>
-      </button>
+    <!-- Floating Bottom Navigation Dock -->
+    <nav class="floating-dock">
+      <button class="dock-btn active" data-target="home">🏠</button>
+      <button class="dock-btn" data-target="video">🎬</button>
+      <button class="dock-btn highlight" data-target="image">✨</button>
+      <button class="dock-btn" data-target="notes">📝</button>
+      <button class="dock-btn" data-target="creations">📁</button>
     </nav>
 
   </div>
