@@ -65,7 +65,111 @@ function init3DBackground() {
   });
 }
 
-// 2. Local Notes Storage Functions (Working Feature)
+// 2. API Key Management (Stored locally on device only)
+function getGeminiKey() {
+  return localStorage.getItem('lifepix_gemini_key') || '';
+}
+
+function saveGeminiKey() {
+  const keyInput = document.getElementById('gemini-key-input');
+  const statusMsg = document.getElementById('note-status');
+  const val = keyInput ? keyInput.value.trim() : '';
+
+  if (!val || !val.startsWith('AIza')) {
+    if (statusMsg) statusMsg.textContent = '⚠️ Valid Gemini API Key (AIza...) paste karein.';
+    return;
+  }
+
+  localStorage.setItem('lifepix_gemini_key', val);
+  keyInput.value = '';
+  if (statusMsg) statusMsg.textContent = '✅ API Key device mein securely save ho gayi!';
+  switchTab('notes');
+}
+
+// 3. Real AI Generation for Notes & Study
+async function runAINotesHelper(mode) {
+  const apiKey = getGeminiKey();
+  const titleInput = document.getElementById('note-title');
+  const contentInput = document.getElementById('note-content');
+  const statusMsg = document.getElementById('note-status');
+  const aiOutputBox = document.getElementById('ai-output-box');
+
+  if (!apiKey) {
+    if (statusMsg) statusMsg.textContent = '⚠️ Pehle upar apni Gemini API Key save karein!';
+    return;
+  }
+
+  const title = titleInput ? titleInput.value.trim() : '';
+  const content = contentInput ? contentInput.value.trim() : '';
+  const userText = content || title;
+
+  if (!userText) {
+    if (statusMsg) statusMsg.textContent = '⚠️ Pehle koi topic ya note likhein.';
+    return;
+  }
+
+  const prompt = mode === 'summary'
+    ? `Summarize the following notes into clear, easy-to-remember bullet points in simple Hinglish:\n\n${userText}`
+    : `Explain this study topic clearly with examples in simple Hinglish:\n\n${userText}`;
+
+  if (statusMsg) statusMsg.textContent = '⏳ AI soch raha hai...';
+  if (aiOutputBox) {
+    aiOutputBox.style.display = 'block';
+    aiOutputBox.innerHTML = '<p style="font-size:0.82rem; color:#f4a28c;">✨ Generating AI response...</p>';
+  }
+
+  try {
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }]
+        })
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      const errMsg = data?.error?.message || 'API Error';
+      throw new Error(errMsg);
+    }
+
+    const aiText = data?.candidates?.[0]?.content?.parts?.[0]?.text || 'Koi jawab nahi mila.';
+    if (statusMsg) statusMsg.textContent = '✅ AI response ready!';
+
+    if (aiOutputBox) {
+      aiOutputBox.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <strong style="font-size:0.85rem; color:#4ade80;">✨ AI Output</strong>
+          <button onclick="applyAIResultToNote()" style="background:rgba(139,92,246,0.3); border:1px solid rgba(255,255,255,0.2); color:#fff; padding:4px 10px; border-radius:10px; font-size:0.72rem; cursor:pointer;">+ Note mein daalein</button>
+        </div>
+        <div id="ai-generated-text" style="font-size:0.82rem; line-height:1.5; color:#fff; white-space:pre-wrap;">${aiText}</div>
+      `;
+    }
+  } catch (err) {
+    if (statusMsg) statusMsg.textContent = '❌ Error: ' + err.message;
+    if (aiOutputBox) aiOutputBox.style.display = 'none';
+  }
+}
+
+function applyAIResultToNote() {
+  const aiTextEl = document.getElementById('ai-generated-text');
+  const contentInput = document.getElementById('note-content');
+  const titleInput = document.getElementById('note-title');
+  if (!aiTextEl || !contentInput) return;
+
+  if (!titleInput.value.trim()) {
+    titleInput.value = 'AI Study Note';
+  }
+  contentInput.value = contentInput.value.trim()
+    ? contentInput.value.trim() + '\n\n--- AI Output ---\n' + aiTextEl.textContent
+    : aiTextEl.textContent;
+}
+
+// 4. Local Notes Storage Functions
 function getSavedNotes() {
   try {
     return JSON.parse(localStorage.getItem('lifepix_notes') || '[]');
@@ -132,7 +236,7 @@ function renderNotesList() {
   `).join('');
 }
 
-// 3. Screens Data
+// 5. Screens Data
 const homeHTML = `
   <div class="hero-title-row">
     <h1>Your AI Creative<br>Journey Starts Up</h1>
@@ -140,7 +244,7 @@ const homeHTML = `
   </div>
 
   <div class="quick-pills">
-    <button class="pill-btn" onclick="switchTab('notes')">📝 AI Notes (Active)</button>
+    <button class="pill-btn" onclick="switchTab('notes')">📝 AI Notes (Live)</button>
     <button class="pill-btn" onclick="switchTab('video')">🎬 Generate Video</button>
     <button class="pill-btn" onclick="switchTab('image')">🖼️ Generate Image</button>
     <button class="pill-btn" onclick="switchTab('voice')">🎙️ AI Voice</button>
@@ -148,7 +252,7 @@ const homeHTML = `
 
   <div class="section-header">
     <h3>Start Creating</h3>
-    <span class="beta-tag">Phase 2 Active</span>
+    <span class="beta-tag">Phase 2 AI Live</span>
   </div>
 
   <div class="featured-card" onclick="switchTab('video')">
@@ -179,7 +283,7 @@ const homeHTML = `
         <span class="arrow-circle">↗</span>
       </div>
       <h4>AI Notes & Study</h4>
-      <p>Working Notes • Tap to Open</p>
+      <p>AI Powered • Tap to Open</p>
     </div>
   </div>
 
@@ -214,22 +318,37 @@ const homeHTML = `
 `;
 
 function getNotesScreenHTML() {
+  const hasKey = Boolean(getGeminiKey());
   return `
     <div class="section-header">
       <h3>📝 AI Notes & Study</h3>
-      <span class="beta-tag" style="color:#4ade80;">Notes Active</span>
+      <span class="beta-tag" style="color:${hasKey ? '#4ade80' : '#f4a28c'};">${hasKey ? 'AI Connected' : 'Setup Key'}</span>
     </div>
 
+    ${!hasKey ? `
+      <div class="studio-card" style="margin-bottom:14px; border-color:rgba(244,162,140,0.5);">
+        <p style="font-size:0.8rem; margin-bottom:8px; color:#fff;">🔑 Apni Gemini API Key dalein (sirf aapke device mein save hogi):</p>
+        <div style="display:flex; gap:8px;">
+          <input id="gemini-key-input" type="password" placeholder="AIzaSy..." style="flex:1; padding:9px 12px; border-radius:12px; border:1px solid rgba(255,255,255,0.2); background:rgba(0,0,0,0.35); color:#fff; font-size:0.82rem; outline:none;" />
+          <button onclick="saveGeminiKey()" style="padding:9px 14px; border-radius:12px; border:none; background:#8b5cf6; color:#fff; font-weight:600; font-size:0.8rem; cursor:pointer;">Save Key</button>
+        </div>
+      </div>
+    ` : ''}
+
     <div class="studio-card active-next" style="margin-bottom:16px;">
-      <input id="note-title" type="text" placeholder="Note ka Title likhein..." style="width:100%; padding:10px 12px; border-radius:12px; border:1px solid rgba(255,255,255,0.15); background:rgba(0,0,0,0.3); color:#fff; font-size:0.9rem; margin-bottom:10px; outline:none;" />
-      <textarea id="note-content" rows="4" placeholder="Apne study notes ya ideas yahan likhein..." style="width:100%; padding:10px 12px; border-radius:12px; border:1px solid rgba(255,255,255,0.15); background:rgba(0,0,0,0.3); color:#fff; font-size:0.85rem; margin-bottom:10px; outline:none; resize:vertical;"></textarea>
+      <input id="note-title" type="text" placeholder="Topic ya Note ka Title likhein..." style="width:100%; padding:10px 12px; border-radius:12px; border:1px solid rgba(255,255,255,0.15); background:rgba(0,0,0,0.3); color:#fff; font-size:0.9rem; margin-bottom:10px; outline:none;" />
+      <textarea id="note-content" rows="4" placeholder="Apne notes likhein ya koi study question poochein..." style="width:100%; padding:10px 12px; border-radius:12px; border:1px solid rgba(255,255,255,0.15); background:rgba(0,0,0,0.3); color:#fff; font-size:0.85rem; margin-bottom:10px; outline:none; resize:vertical;"></textarea>
       
       <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
-        <button onclick="saveNewNote()" style="flex:1; padding:10px; border-radius:14px; border:none; background:linear-gradient(135deg, #8b5cf6, #ec4899); color:#fff; font-weight:600; font-size:0.85rem; cursor:pointer;">💾 Save Note</button>
-        <button onclick="alert('AI Summary ke liye agle step mein AI API connect hogi!')" style="padding:10px 12px; border-radius:14px; border:1px solid rgba(255,255,255,0.15); background:rgba(255,255,255,0.08); color:#fff; font-size:0.78rem; cursor:pointer;">✨ AI Summary (API Pending)</button>
+        <button onclick="runAINotesHelper('summary')" style="flex:1; padding:10px; border-radius:14px; border:1px solid rgba(255,255,255,0.18); background:rgba(139,92,246,0.28); color:#fff; font-weight:600; font-size:0.8rem; cursor:pointer;">✨ AI Summary</button>
+        <button onclick="runAINotesHelper('explain')" style="flex:1; padding:10px; border-radius:14px; border:1px solid rgba(255,255,255,0.18); background:rgba(236,72,153,0.25); color:#fff; font-weight:600; font-size:0.8rem; cursor:pointer;">🧠 Explain Topic</button>
       </div>
+
+      <button onclick="saveNewNote()" style="width:100%; padding:11px; border-radius:14px; border:none; background:linear-gradient(135deg, #8b5cf6, #ec4899); color:#fff; font-weight:600; font-size:0.85rem; cursor:pointer; margin-bottom:8px;">💾 Save Note</button>
       <p id="note-status" style="font-size:0.78rem; color:#f4a28c;"></p>
     </div>
+
+    <div id="ai-output-box" class="studio-card" style="display:none; margin-bottom:16px; border-color:rgba(74,222,128,0.4);"></div>
 
     <div class="section-header">
       <h3>Saved Notes</h3>
