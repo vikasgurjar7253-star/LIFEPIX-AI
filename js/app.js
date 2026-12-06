@@ -90,7 +90,7 @@ function clearGeminiKey(returnTab = 'notes') {
   switchTab(returnTab);
 }
 
-// 3. Smart Gemini Text/SVG Caller with Automatic Model Fallback
+// 3. Smart Gemini Caller with Automatic Model Fallback
 async function callGeminiWithFallback(apiKey, prompt) {
   const models = [
     'gemini-3.5-flash-lite',
@@ -129,23 +129,68 @@ async function callGeminiWithFallback(apiKey, prompt) {
   throw new Error(lastError);
 }
 
-// Track latest AI output & optional SVG diagram
-let latestAIResponse = '';
-let latestSVGDiagram = '';
+// Helper: Generate Image as Base64 Data URL (so it saves in localStorage & embeds directly into PDF!)
+async function fetchImageAsBase64(promptText, apiKey) {
+  // 1. Try Gemini Imagen 3 first if API key is present
+  if (apiKey) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            instances: [{ prompt: promptText }],
+            parameters: { sampleCount: 1 }
+          })
+        }
+      );
+      const data = await res.json();
+      const b64 = data?.predictions?.[0]?.bytesBase64Encoded;
+      if (res.ok && b64) {
+        return `data:image/png;base64,${b64}`;
+      }
+    } catch (e) {
+      // Fallback to Pollinations below
+    }
+  }
 
-function extractSVGAndText(rawText) {
-  const svgMatch = rawText.match(/<svg[\s\S]*?<\/svg>/i);
-  const svgCode = svgMatch ? svgMatch[0] : '';
-  const cleanText = rawText
-    .replace(/```svg[\s\S]*?```/gi, '')
-    .replace(/```html[\s\S]*?```/gi, '')
-    .replace(/```[\s\S]*?```/g, '')
-    .replace(/<svg[\s\S]*?<\/svg>/gi, '')
-    .trim();
-  return { cleanText, svgCode };
+  // 2. Fallback: Fetch from Pollinations and convert Blob to compressed JPEG DataURL
+  const seed = Math.floor(Math.random() * 999999);
+  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(promptText)}?width=768&height=512&seed=${seed}&nologo=true`;
+
+  const imgRes = await fetch(url);
+  if (!imgRes.ok) throw new Error('Image generation failed');
+  const blob = await imgRes.blob();
+
+  return await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      // Compress via canvas so localStorage & PDF stay fast and light
+      const tempImg = new Image();
+      tempImg.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 768;
+        canvas.height = 512;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(tempImg, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.85));
+      };
+      tempImg.onerror = () => resolve(reader.result);
+      tempImg.src = reader.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
 }
 
-// 4. AI Notes & Study Handler (With Auto SVG Diagram Support)
+// Track latest AI output & embedded image
+let latestAIResponse = '';
+let latestNoteImageBase64 = '';
+
+// 4. AI Notes & Study Handler (Text + Real Embedded Diagram Image)
 async function runAINotesHelper(mode) {
   const apiKey = getGeminiKey();
   const titleInput = document.getElementById('note-title');
@@ -167,30 +212,35 @@ async function runAINotesHelper(mode) {
     return;
   }
 
-  const wantsDiagram = /diagram|flowchart|chart|structure|cycle|draw|sketch/i.test(userText);
+  const wantsImageOrDiagram = /diagram|image|photo|picture|chart|structure|cycle|draw|sketch|illustration/i.test(userText);
 
   const languageRule = 'CRITICAL INSTRUCTION: Respond strictly in the EXACT SAME language and script used by the user in their input (if English, respond 100% in standard English; if Hindi, respond in Hindi). Use clean plain text without markdown symbols like ** or ##.';
 
-  const diagramRule = wantsDiagram
-    ? `\nDIAGRAM INSTRUCTION: The user requested a diagram. After your text explanation, include ONE clean, self-contained inline <svg viewBox="0 0 420 260" xmlns="http://www.w3.org/2000/svg">...</svg> diagram illustrating the concept clearly with dark background (#141022), bright glowing borders (#8b5cf6, #38bdf8, #f4a28c), crisp arrows, and readable white text labels (font-size 12-14). Do not wrap the SVG in markdown backticks.`
-    : '';
-
   const prompt = mode === 'summary'
-    ? `${languageRule}${diagramRule}\n\nSummarize the following notes into clear, well-structured bullet points:\n\n${userText}`
-    : `${languageRule}${diagramRule}\n\nExplain this study topic clearly with key points and simple examples:\n\n${userText}`;
+    ? `${languageRule}\n\nSummarize the following notes into clear, well-structured bullet points:\n\n${userText}`
+    : `${languageRule}\n\nExplain this study topic clearly with key points and simple examples:\n\n${userText}`;
 
-  if (statusMsg) statusMsg.textContent = wantsDiagram ? '⏳ Generating explanation + diagram...' : '⏳ Generating AI response...';
+  if (statusMsg) {
+    statusMsg.textContent = wantsImageOrDiagram
+      ? '⏳ Generating explanation + diagram image...'
+      : '⏳ Generating AI response...';
+  }
   if (aiOutputBox) {
     aiOutputBox.style.display = 'block';
-    aiOutputBox.innerHTML = '<p style="font-size:0.82rem; color:#f4a28c;">✨ Thinking...</p>';
+    aiOutputBox.innerHTML = '<p style="font-size:0.82rem; color:#f4a28c;">✨ Creating your study note...</p>';
   }
 
   try {
-    const rawResponse = await callGeminiWithFallback(apiKey, prompt);
-    const { cleanText, svgCode } = extractSVGAndText(rawResponse);
+    const cleanTopic = (title || content).replace(/explain|with|diagram|image|photo|what is/gi, '').trim() || (title || content);
+    const imgPrompt = `Clean educational biology/science textbook diagram illustration of ${cleanTopic}, white clean background, clear visual parts, high resolution, educational chart`;
 
-    latestAIResponse = cleanText;
-    latestSVGDiagram = svgCode;
+    const [aiText, imgDataUrl] = await Promise.all([
+      callGeminiWithFallback(apiKey, prompt),
+      wantsImageOrDiagram ? fetchImageAsBase64(imgPrompt, apiKey).catch(() => '') : Promise.resolve('')
+    ]);
+
+    latestAIResponse = aiText.replace(/```[\s\S]*?```/g, '').trim();
+    latestNoteImageBase64 = imgDataUrl || '';
 
     if (!titleInput.value.trim()) {
       titleInput.value = content.slice(0, 40) || 'AI Study Note';
@@ -201,11 +251,11 @@ async function runAINotesHelper(mode) {
     if (aiOutputBox) {
       aiOutputBox.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px;">
-          <strong style="font-size:0.85rem; color:#4ade80;">✨ AI Output ${svgCode ? '+ Diagram' : ''}</strong>
+          <strong style="font-size:0.85rem; color:#4ade80;">✨ AI Output ${latestNoteImageBase64 ? '+ Image' : ''}</strong>
           <button onclick="downloadCurrentDraftPDF()" style="background:rgba(56,189,248,0.25); border:1px solid rgba(56,189,248,0.45); color:#7dd3fc; padding:5px 10px; border-radius:10px; font-size:0.74rem; cursor:pointer;">📄 Direct PDF</button>
         </div>
-        ${svgCode ? `<div id="ai-svg-container" style="width:100%; overflow:hidden; border-radius:14px; border:1px solid rgba(255,255,255,0.14); margin-bottom:12px; background:#141022;">${svgCode}</div>` : ''}
-        <div id="ai-generated-text" style="font-size:0.82rem; line-height:1.55; color:#fff; white-space:pre-wrap;">${cleanText}</div>
+        ${latestNoteImageBase64 ? `<img src="${latestNoteImageBase64}" alt="Diagram" style="width:100%; border-radius:14px; margin-bottom:12px; display:block; border:1px solid rgba(255,255,255,0.15);" />` : ''}
+        <div id="ai-generated-text" style="font-size:0.82rem; line-height:1.55; color:#fff; white-space:pre-wrap;">${latestAIResponse}</div>
       `;
     }
   } catch (err) {
@@ -214,7 +264,7 @@ async function runAINotesHelper(mode) {
   }
 }
 
-// 5. Local Notes Storage + Full Note Reader + PDF Export (With Diagram Rendering)
+// 5. Local Notes Storage + Full Note Reader + Image-Embedded PDF Export
 function getSavedNotes() {
   try {
     return JSON.parse(localStorage.getItem('lifepix_notes') || '[]');
@@ -230,7 +280,7 @@ function buildFullNoteContent() {
   const aiContent = aiTextEl ? aiTextEl.textContent.trim() : latestAIResponse.trim();
 
   if (userContent && aiContent && !userContent.includes(aiContent)) {
-    return `Question / Notes:\n${userContent}\n\nAI Response:\n${aiContent}`;
+    return `Question / Notes:\n${userContent}\n\nAI Explanation:\n${aiContent}`;
   }
   return aiContent || userContent;
 }
@@ -254,50 +304,27 @@ function saveNewNote() {
     id: Date.now(),
     title: title,
     content: fullContent,
-    svg: latestSVGDiagram || '',
+    image: latestNoteImageBase64 || '',
     date: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
   });
 
-  localStorage.setItem('lifepix_notes', JSON.stringify(notes));
+  try {
+    localStorage.setItem('lifepix_notes', JSON.stringify(notes));
+  } catch (e) {
+    // If storage quota is tight, keep recent 15 notes
+    localStorage.setItem('lifepix_notes', JSON.stringify(notes.slice(0, 15)));
+  }
+
   titleInput.value = '';
   contentInput.value = '';
   latestAIResponse = '';
-  latestSVGDiagram = '';
+  latestNoteImageBase64 = '';
   if (aiOutputBox) aiOutputBox.style.display = 'none';
-  if (statusMsg) statusMsg.textContent = '✅ Full note saved!';
+  if (statusMsg) statusMsg.textContent = '✅ Full note (with image & text) saved!';
   renderNotesList();
 }
 
-function svgToPngDataUrl(svgString) {
-  return new Promise((resolve) => {
-    if (!svgString) return resolve(null);
-    try {
-      const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
-      const url = URL.createObjectURL(svgBlob);
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        canvas.width = 840;
-        canvas.height = 520;
-        const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#141022';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        URL.revokeObjectURL(url);
-        resolve(canvas.toDataURL('image/png'));
-      };
-      img.onerror = () => {
-        URL.revokeObjectURL(url);
-        resolve(null);
-      };
-      img.src = url;
-    } catch (e) {
-      resolve(null);
-    }
-  });
-}
-
-async function generatePDFFile(title, dateStr, content, svgString = '') {
+function generatePDFFile(title, dateStr, content, imageDataUrl = '') {
   if (!window.jspdf || !window.jspdf.jsPDF) {
     alert('PDF generator is loading, please try again in 2 seconds.');
     return;
@@ -306,6 +333,7 @@ async function generatePDFFile(title, dateStr, content, svgString = '') {
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF();
 
+  // Title
   doc.setFontSize(16);
   doc.setTextColor(20);
   const titleLines = doc.splitTextToSize(title, 180);
@@ -317,14 +345,18 @@ async function generatePDFFile(title, dateStr, content, svgString = '') {
   doc.text(`LIFEPIX-AI Study Note • ${dateStr}`, 15, y);
   y += 8;
 
-  if (svgString) {
-    const pngData = await svgToPngDataUrl(svgString);
-    if (pngData) {
-      doc.addImage(pngData, 'PNG', 15, y, 160, 98);
-      y += 106;
+  // Embed Image directly inside the PDF if available
+  if (imageDataUrl && imageDataUrl.startsWith('data:image')) {
+    try {
+      const format = imageDataUrl.includes('image/png') ? 'PNG' : 'JPEG';
+      doc.addImage(imageDataUrl, format, 15, y, 165, 110);
+      y += 118;
+    } catch (e) {
+      // Continue with text if image embed fails
     }
   }
 
+  // Body Text
   doc.setFontSize(11);
   doc.setTextColor(30);
   const cleanText = content.replace(/[^\x09\x0A\x0D\x20-\x7E]/g, '');
@@ -349,14 +381,14 @@ function downloadCurrentDraftPDF() {
   const fullContent = buildFullNoteContent();
   if (!fullContent) return;
   const today = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
-  generatePDFFile(title, today, fullContent, latestSVGDiagram);
+  generatePDFFile(title, today, fullContent, latestNoteImageBase64);
 }
 
 function downloadNoteAsPDF(id, event) {
   if (event) event.stopPropagation();
   const note = getSavedNotes().find((n) => n.id === id);
   if (!note) return;
-  generatePDFFile(note.title, note.date, note.content, note.svg || '');
+  generatePDFFile(note.title, note.date, note.content, note.image || '');
 }
 
 function deleteNote(id, event) {
@@ -387,7 +419,7 @@ function openNoteModal(id) {
       </div>
       <span style="font-size:0.72rem; color:#f4a28c; margin-bottom:12px;">Saved on ${note.date}</span>
       <div style="overflow-y:auto; flex:1; font-size:0.85rem; line-height:1.55; color:rgba(255,255,255,0.9); white-space:pre-wrap; padding-right:4px; margin-bottom:14px;">
-        ${note.svg ? `<div style="width:100%; border-radius:12px; overflow:hidden; margin-bottom:12px; background:#141022;">${note.svg}</div>` : ''}
+        ${note.image ? `<img src="${note.image}" style="width:100%; border-radius:12px; margin-bottom:12px; display:block;" />` : ''}
         ${note.content}
       </div>
       <div style="display:flex; gap:8px;">
@@ -417,19 +449,19 @@ function renderNotesList() {
   listEl.innerHTML = notes.map((note) => `
     <div class="list-item" onclick="openNoteModal(${note.id})" style="flex-direction:column; align-items:flex-start; gap:8px;">
       <div style="display:flex; justify-content:space-between; width:100%; align-items:center; gap:6px;">
-        <h5 style="font-size:0.92rem;">📝 ${note.title} ${note.svg ? '📊' : ''}</h5>
+        <h5 style="font-size:0.92rem;">📝 ${note.title} ${note.image ? '🖼️' : ''}</h5>
         <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
           <button onclick="downloadNoteAsPDF(${note.id}, event)" style="background:rgba(56,189,248,0.22); border:1px solid rgba(56,189,248,0.4); color:#7dd3fc; padding:4px 8px; border-radius:8px; font-size:0.7rem; cursor:pointer;">📄 PDF</button>
           <button onclick="deleteNote(${note.id}, event)" style="background:rgba(239,68,68,0.2); border:none; color:#fca5a5; padding:4px 8px; border-radius:8px; font-size:0.7rem; cursor:pointer;">Delete</button>
         </div>
       </div>
       <p style="font-size:0.78rem; color:rgba(255,255,255,0.72); line-height:1.4; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">${note.content}</p>
-      <span style="font-size:0.68rem; color:#f4a28c;">Tap to read full note ${note.svg ? '& diagram ' : ''}↗</span>
+      <span style="font-size:0.68rem; color:#f4a28c;">Tap to read full note ${note.image ? '& image ' : ''}↗</span>
     </div>
   `).join('');
 }
 
-// 6. Phase 3: AI Image Studio (Gemini Imagen + Free Instant Fallback + Gallery Download)
+// 6. Phase 3: AI Image Studio (Text to Image + Gallery Download)
 let currentGeneratedImageUrl = '';
 
 async function generateAIImage() {
@@ -454,74 +486,33 @@ async function generateAIImage() {
     previewBox.innerHTML = '<p style="font-size:0.82rem; color:#f4a28c; text-align:center; padding:24px 0;">🎨 Generating HD artwork...</p>';
   }
 
-  // Try Gemini Imagen 3 first if API key exists, then automatic free Pollinations fallback
-  let imageUrl = '';
-  if (apiKey) {
-    try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=${encodeURIComponent(apiKey)}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            instances: [{ prompt: fullPrompt }],
-            parameters: { sampleCount: 1 }
-          })
-        }
-      );
-      const data = await res.json();
-      const b64 = data?.predictions?.[0]?.bytesBase64Encoded;
-      if (res.ok && b64) {
-        imageUrl = `data:image/png;base64,${b64}`;
-      }
-    } catch (e) {
-      // Fallback will handle seamlessly
-    }
-  }
-
-  if (!imageUrl) {
-    const seed = Math.floor(Math.random() * 999999);
-    imageUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(fullPrompt)}?width=1024&height=1024&seed=${seed}&nologo=true`;
-  }
-
-  const img = new Image();
-  img.crossOrigin = 'anonymous';
-  img.onload = () => {
-    currentGeneratedImageUrl = imageUrl;
+  try {
+    const dataUrl = await fetchImageAsBase64(fullPrompt, apiKey);
+    currentGeneratedImageUrl = dataUrl;
     if (statusMsg) statusMsg.textContent = '✅ Image ready! Tap Save to Gallery.';
     if (previewBox) {
       previewBox.innerHTML = `
-        <img id="generated-ai-img" src="${imageUrl}" alt="AI Generated" style="width:100%; border-radius:16px; display:block; margin-bottom:12px;" />
+        <img src="${dataUrl}" alt="AI Generated" style="width:100%; border-radius:16px; display:block; margin-bottom:12px;" />
         <div style="display:flex; gap:8px;">
           <button onclick="downloadGeneratedImage()" style="flex:1; padding:11px; border-radius:14px; border:none; background:linear-gradient(135deg, #38bdf8, #8b5cf6); color:#fff; font-weight:600; font-size:0.84rem; cursor:pointer;">⬇️ Save to Gallery</button>
           <button onclick="saveImageToCreations('${rawPrompt.replace(/'/g, '')}')" style="padding:11px 14px; border-radius:14px; border:1px solid rgba(255,255,255,0.2); background:rgba(255,255,255,0.08); color:#fff; font-size:0.8rem; cursor:pointer;">📁 Save</button>
         </div>
       `;
     }
-  };
-  img.onerror = () => {
-    if (statusMsg) statusMsg.textContent = '❌ Could not load image. Please check internet and try again.';
+  } catch (err) {
+    if (statusMsg) statusMsg.textContent = '❌ Could not generate image. Please try again.';
     if (previewBox) previewBox.style.display = 'none';
-  };
-  img.src = imageUrl;
+  }
 }
 
-async function downloadGeneratedImage() {
+function downloadGeneratedImage() {
   if (!currentGeneratedImageUrl) return;
-  try {
-    const res = await fetch(currentGeneratedImageUrl);
-    const blob = await res.blob();
-    const blobUrl = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = blobUrl;
-    a.download = `LIFEPIX_AI_${Date.now()}.png`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(blobUrl);
-  } catch (e) {
-    window.open(currentGeneratedImageUrl, '_blank');
-  }
+  const a = document.createElement('a');
+  a.href = currentGeneratedImageUrl;
+  a.download = `LIFEPIX_AI_${Date.now()}.jpg`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
 }
 
 function saveImageToCreations(promptText) {
@@ -533,7 +524,7 @@ function saveImageToCreations(promptText) {
     url: currentGeneratedImageUrl,
     date: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
   });
-  localStorage.setItem('lifepix_images', JSON.stringify(savedImgs.slice(0, 20)));
+  localStorage.setItem('lifepix_images', JSON.stringify(savedImgs.slice(0, 15)));
   const statusMsg = document.getElementById('img-status');
   if (statusMsg) statusMsg.textContent = '✅ Saved in Creations tab!';
 }
@@ -564,7 +555,7 @@ const homeHTML = `
 
   <div class="quick-pills">
     <button class="pill-btn" onclick="switchTab('image')">🖼️ Generate Image</button>
-    <button class="pill-btn" onclick="switchTab('notes')">📝 AI Notes + Diagrams</button>
+    <button class="pill-btn" onclick="switchTab('notes')">📝 AI Notes + Image PDF</button>
     <button class="pill-btn" onclick="switchTab('video')">🎬 Generate Video</button>
     <button class="pill-btn" onclick="switchTab('voice')">🎙️ AI Voice</button>
   </div>
@@ -602,7 +593,7 @@ const homeHTML = `
         <span class="arrow-circle">↗</span>
       </div>
       <h4>AI Notes & Study</h4>
-      <p>Live • Diagrams + PDF</p>
+      <p>Live • Image + PDF</p>
     </div>
   </div>
 
@@ -658,14 +649,14 @@ function getNotesScreenHTML() {
 
     <div class="studio-card active-next" style="margin-bottom:16px;">
       <input id="note-title" type="text" placeholder="Enter topic or note title..." style="width:100%; padding:10px 12px; border-radius:12px; border:1px solid rgba(255,255,255,0.15); background:rgba(0,0,0,0.3); color:#fff; font-size:0.9rem; margin-bottom:10px; outline:none;" />
-      <textarea id="note-content" rows="4" placeholder="Ask a question (add 'with diagram' for visual chart)..." style="width:100%; padding:10px 12px; border-radius:12px; border:1px solid rgba(255,255,255,0.15); background:rgba(0,0,0,0.3); color:#fff; font-size:0.85rem; margin-bottom:10px; outline:none; resize:vertical;"></textarea>
+      <textarea id="note-content" rows="4" placeholder="Ask a question (add 'with diagram' or 'with image' to embed image in PDF)..." style="width:100%; padding:10px 12px; border-radius:12px; border:1px solid rgba(255,255,255,0.15); background:rgba(0,0,0,0.3); color:#fff; font-size:0.85rem; margin-bottom:10px; outline:none; resize:vertical;"></textarea>
       
       <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
         <button onclick="runAINotesHelper('summary')" style="flex:1; padding:10px; border-radius:14px; border:1px solid rgba(255,255,255,0.18); background:rgba(139,92,246,0.28); color:#fff; font-weight:600; font-size:0.8rem; cursor:pointer;">✨ AI Summary</button>
         <button onclick="runAINotesHelper('explain')" style="flex:1; padding:10px; border-radius:14px; border:1px solid rgba(255,255,255,0.18); background:rgba(236,72,153,0.25); color:#fff; font-weight:600; font-size:0.8rem; cursor:pointer;">🧠 Explain Topic</button>
       </div>
 
-      <button onclick="saveNewNote()" style="width:100%; padding:11px; border-radius:14px; border:none; background:linear-gradient(135deg, #8b5cf6, #ec4899); color:#fff; font-weight:600; font-size:0.85rem; cursor:pointer; margin-bottom:8px;">💾 Save Note (with AI & Diagram)</button>
+      <button onclick="saveNewNote()" style="width:100%; padding:11px; border-radius:14px; border:none; background:linear-gradient(135deg, #8b5cf6, #ec4899); color:#fff; font-weight:600; font-size:0.85rem; cursor:pointer; margin-bottom:8px;">💾 Save Note (with Image & Text)</button>
       <p id="note-status" style="font-size:0.78rem; color:#f4a28c;"></p>
     </div>
 
@@ -746,7 +737,7 @@ const otherScreens = {
     </div>
     <div id="images-list-container" style="margin-bottom:18px;"></div>
     <div class="section-header">
-      <h3>📝 Saved Notes & Diagrams</h3>
+      <h3>📝 Saved Notes & Images</h3>
     </div>
     <div id="notes-list-container" class="recent-list" style="margin-bottom:16px;"></div>
     <button class="pill-btn" onclick="switchTab('home')">← Back to Home</button>
