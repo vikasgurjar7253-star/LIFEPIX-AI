@@ -65,7 +65,7 @@ function init3DBackground() {
   });
 }
 
-// 2. API Key Management (Stored locally on device only)
+// 2. API Key Management (Supports AIza... and AQ... keys)
 function getGeminiKey() {
   return localStorage.getItem('lifepix_gemini_key') || '';
 }
@@ -75,14 +75,19 @@ function saveGeminiKey() {
   const statusMsg = document.getElementById('note-status');
   const val = keyInput ? keyInput.value.trim() : '';
 
-  if (!val || !val.startsWith('AIza')) {
-    if (statusMsg) statusMsg.textContent = '⚠️ Valid Gemini API Key (AIza...) paste karein.';
+  if (!val || val.length < 20) {
+    if (statusMsg) statusMsg.textContent = '⚠️ Valid Gemini API Key paste karein.';
     return;
   }
 
   localStorage.setItem('lifepix_gemini_key', val);
   keyInput.value = '';
   if (statusMsg) statusMsg.textContent = '✅ API Key device mein securely save ho gayi!';
+  switchTab('notes');
+}
+
+function clearGeminiKey() {
+  localStorage.removeItem('lifepix_gemini_key');
   switchTab('notes');
 }
 
@@ -144,7 +149,7 @@ async function runAINotesHelper(mode) {
       aiOutputBox.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
           <strong style="font-size:0.85rem; color:#4ade80;">✨ AI Output</strong>
-          <button onclick="applyAIResultToNote()" style="background:rgba(139,92,246,0.3); border:1px solid rgba(255,255,255,0.2); color:#fff; padding:4px 10px; border-radius:10px; font-size:0.72rem; cursor:pointer;">+ Note mein daalein</button>
+          <button onclick="applyAIResultToNote()" style="background:rgba(139,92,246,0.35); border:1px solid rgba(255,255,255,0.2); color:#fff; padding:4px 10px; border-radius:10px; font-size:0.72rem; cursor:pointer;">+ Note mein daalein</button>
         </div>
         <div id="ai-generated-text" style="font-size:0.82rem; line-height:1.5; color:#fff; white-space:pre-wrap;">${aiText}</div>
       `;
@@ -169,7 +174,7 @@ function applyAIResultToNote() {
     : aiTextEl.textContent;
 }
 
-// 4. Local Notes Storage Functions
+// 4. Local Notes Storage + PDF Download (Phone Storage)
 function getSavedNotes() {
   try {
     return JSON.parse(localStorage.getItem('lifepix_notes') || '[]');
@@ -206,6 +211,34 @@ function saveNewNote() {
   renderNotesList();
 }
 
+function downloadNoteAsPDF(id) {
+  const note = getSavedNotes().find((n) => n.id === id);
+  if (!note) return;
+
+  if (!window.jspdf || !window.jspdf.jsPDF) {
+    alert('PDF tool load ho raha hai, 2 second baad dobara try karein.');
+    return;
+  }
+
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+
+  doc.setFontSize(16);
+  doc.text(note.title, 15, 20);
+
+  doc.setFontSize(10);
+  doc.setTextColor(120);
+  doc.text(`LIFEPIX-AI Note • ${note.date}`, 15, 28);
+
+  doc.setFontSize(12);
+  doc.setTextColor(20);
+  const lines = doc.splitTextToSize(note.content, 180);
+  doc.text(lines, 15, 40);
+
+  const safeName = note.title.replace(/[^a-z0-9]/gi, '_').toLowerCase() || 'lifepix_note';
+  doc.save(`${safeName}.pdf`);
+}
+
 function deleteNote(id) {
   const updated = getSavedNotes().filter((n) => n.id !== id);
   localStorage.setItem('lifepix_notes', JSON.stringify(updated));
@@ -224,10 +257,10 @@ function renderNotesList() {
 
   listEl.innerHTML = notes.map((note) => `
     <div class="list-item" style="flex-direction:column; align-items:flex-start; gap:8px;">
-      <div style="display:flex; justify-content:space-between; width:100%; align-items:center;">
+      <div style="display:flex; justify-content:space-between; width:100%; align-items:center; gap:6px;">
         <h5 style="font-size:0.92rem;">📝 ${note.title}</h5>
-        <div style="display:flex; align-items:center; gap:8px;">
-          <span style="font-size:0.7rem; color:rgba(255,255,255,0.5);">${note.date}</span>
+        <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+          <button onclick="downloadNoteAsPDF(${note.id})" style="background:rgba(56,189,248,0.22); border:1px solid rgba(56,189,248,0.4); color:#7dd3fc; padding:4px 8px; border-radius:8px; font-size:0.7rem; cursor:pointer;">📄 PDF</button>
           <button onclick="deleteNote(${note.id})" style="background:rgba(239,68,68,0.2); border:none; color:#fca5a5; padding:4px 8px; border-radius:8px; font-size:0.7rem; cursor:pointer;">Delete</button>
         </div>
       </div>
@@ -283,7 +316,7 @@ const homeHTML = `
         <span class="arrow-circle">↗</span>
       </div>
       <h4>AI Notes & Study</h4>
-      <p>AI Powered • Tap to Open</p>
+      <p>AI + PDF Save • Tap to Open</p>
     </div>
   </div>
 
@@ -322,14 +355,16 @@ function getNotesScreenHTML() {
   return `
     <div class="section-header">
       <h3>📝 AI Notes & Study</h3>
-      <span class="beta-tag" style="color:${hasKey ? '#4ade80' : '#f4a28c'};">${hasKey ? 'AI Connected' : 'Setup Key'}</span>
+      ${hasKey
+        ? `<span onclick="clearGeminiKey()" class="beta-tag" style="color:#4ade80; cursor:pointer;">AI Connected (Reset)</span>`
+        : `<span class="beta-tag" style="color:#f4a28c;">Setup Key</span>`}
     </div>
 
     ${!hasKey ? `
       <div class="studio-card" style="margin-bottom:14px; border-color:rgba(244,162,140,0.5);">
         <p style="font-size:0.8rem; margin-bottom:8px; color:#fff;">🔑 Apni Gemini API Key dalein (sirf aapke device mein save hogi):</p>
         <div style="display:flex; gap:8px;">
-          <input id="gemini-key-input" type="password" placeholder="AIzaSy..." style="flex:1; padding:9px 12px; border-radius:12px; border:1px solid rgba(255,255,255,0.2); background:rgba(0,0,0,0.35); color:#fff; font-size:0.82rem; outline:none;" />
+          <input id="gemini-key-input" type="password" placeholder="Paste Gemini API Key..." style="flex:1; padding:9px 12px; border-radius:12px; border:1px solid rgba(255,255,255,0.2); background:rgba(0,0,0,0.35); color:#fff; font-size:0.82rem; outline:none;" />
           <button onclick="saveGeminiKey()" style="padding:9px 14px; border-radius:12px; border:none; background:#8b5cf6; color:#fff; font-weight:600; font-size:0.8rem; cursor:pointer;">Save Key</button>
         </div>
       </div>
