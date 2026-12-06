@@ -91,7 +91,46 @@ function clearGeminiKey() {
   switchTab('notes');
 }
 
-// 3. Real AI Generation for Notes & Study
+// 3. Smart Gemini Caller with Automatic Model Fallback
+async function callGeminiWithFallback(apiKey, prompt) {
+  const models = [
+    'gemini-3.5-flash-lite',
+    'gemini-2.5-flash-lite',
+    'gemini-3-flash-preview'
+  ];
+
+  let lastError = 'AI request failed';
+
+  for (const model of models) {
+    try {
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }]
+          })
+        }
+      );
+
+      const data = await response.json();
+
+      if (response.ok) {
+        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (text) return text;
+      } else {
+        lastError = data?.error?.message || `HTTP ${response.status}`;
+      }
+    } catch (e) {
+      lastError = e.message;
+    }
+  }
+
+  throw new Error(lastError);
+}
+
+// 4. AI Notes & Study Handler
 async function runAINotesHelper(mode) {
   const apiKey = getGeminiKey();
   const titleInput = document.getElementById('note-title');
@@ -106,7 +145,7 @@ async function runAINotesHelper(mode) {
 
   const title = titleInput ? titleInput.value.trim() : '';
   const content = contentInput ? contentInput.value.trim() : '';
-  const userText = content || title;
+  const userText = content && title ? `Topic: ${title}\nDetails: ${content}` : (content || title);
 
   if (!userText) {
     if (statusMsg) statusMsg.textContent = '⚠️ Pehle koi topic ya note likhein.';
@@ -114,35 +153,17 @@ async function runAINotesHelper(mode) {
   }
 
   const prompt = mode === 'summary'
-    ? `Summarize the following notes into clear, easy-to-remember bullet points in simple Hinglish:\n\n${userText}`
-    : `Explain this study topic clearly with examples in simple Hinglish:\n\n${userText}`;
+    ? `Summarize the following notes into clear, easy-to-remember bullet points in simple Hinglish (avoid markdown symbols like ** or ##):\n\n${userText}`
+    : `Explain this study topic clearly with simple examples in easy Hinglish (avoid markdown symbols like ** or ##):\n\n${userText}`;
 
-  if (statusMsg) statusMsg.textContent = '⏳ AI soch raha hai...';
+  if (statusMsg) statusMsg.textContent = '⏳ AI jawab taiyar kar raha hai...';
   if (aiOutputBox) {
     aiOutputBox.style.display = 'block';
     aiOutputBox.innerHTML = '<p style="font-size:0.82rem; color:#f4a28c;">✨ Generating AI response...</p>';
   }
 
   try {
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }]
-        })
-      }
-    );
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      const errMsg = data?.error?.message || 'API Error';
-      throw new Error(errMsg);
-    }
-
-    const aiText = data?.candidates?.[0]?.content?.parts?.[0]?.text || 'Koi jawab nahi mila.';
+    const aiText = await callGeminiWithFallback(apiKey, prompt);
     if (statusMsg) statusMsg.textContent = '✅ AI response ready!';
 
     if (aiOutputBox) {
@@ -151,7 +172,7 @@ async function runAINotesHelper(mode) {
           <strong style="font-size:0.85rem; color:#4ade80;">✨ AI Output</strong>
           <button onclick="applyAIResultToNote()" style="background:rgba(139,92,246,0.35); border:1px solid rgba(255,255,255,0.2); color:#fff; padding:4px 10px; border-radius:10px; font-size:0.72rem; cursor:pointer;">+ Note mein daalein</button>
         </div>
-        <div id="ai-generated-text" style="font-size:0.82rem; line-height:1.5; color:#fff; white-space:pre-wrap;">${aiText}</div>
+        <div id="ai-generated-text" style="font-size:0.82rem; line-height:1.55; color:#fff; white-space:pre-wrap;">${aiText}</div>
       `;
     }
   } catch (err) {
@@ -174,7 +195,7 @@ function applyAIResultToNote() {
     : aiTextEl.textContent;
 }
 
-// 4. Local Notes Storage + PDF Download (Phone Storage)
+// 5. Local Notes Storage + PDF Download (Phone Storage)
 function getSavedNotes() {
   try {
     return JSON.parse(localStorage.getItem('lifepix_notes') || '[]');
@@ -230,10 +251,19 @@ function downloadNoteAsPDF(id) {
   doc.setTextColor(120);
   doc.text(`LIFEPIX-AI Note • ${note.date}`, 15, 28);
 
-  doc.setFontSize(12);
+  doc.setFontSize(11);
   doc.setTextColor(20);
   const lines = doc.splitTextToSize(note.content, 180);
-  doc.text(lines, 15, 40);
+  let y = 40;
+
+  lines.forEach((line) => {
+    if (y > 280) {
+      doc.addPage();
+      y = 20;
+    }
+    doc.text(line, 15, y);
+    y += 7;
+  });
 
   const safeName = note.title.replace(/[^a-z0-9]/gi, '_').toLowerCase() || 'lifepix_note';
   doc.save(`${safeName}.pdf`);
@@ -269,7 +299,7 @@ function renderNotesList() {
   `).join('');
 }
 
-// 5. Screens Data
+// 6. Screens Data
 const homeHTML = `
   <div class="hero-title-row">
     <h1>Your AI Creative<br>Journey Starts Up</h1>
