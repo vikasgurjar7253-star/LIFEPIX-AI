@@ -11,7 +11,6 @@ function init3DBackground() {
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
-  // Soft 3D Wireframe Orb
   const orbGeo = new THREE.IcosahedronGeometry(1.5, 2);
   const orbMat = new THREE.MeshBasicMaterial({
     color: 0xa855f7,
@@ -23,7 +22,6 @@ function init3DBackground() {
   aiOrb.position.set(0.8, 0.6, 0);
   scene.add(aiOrb);
 
-  // Floating Ambient Particles
   const particlesGeo = new THREE.BufferGeometry();
   const count = 140;
   const positions = new Float32Array(count * 3);
@@ -67,7 +65,74 @@ function init3DBackground() {
   });
 }
 
-// 2. Screens Data
+// 2. Local Notes Storage Functions (Working Feature)
+function getSavedNotes() {
+  try {
+    return JSON.parse(localStorage.getItem('lifepix_notes') || '[]');
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveNewNote() {
+  const titleInput = document.getElementById('note-title');
+  const contentInput = document.getElementById('note-content');
+  const statusMsg = document.getElementById('note-status');
+
+  const title = titleInput ? titleInput.value.trim() : '';
+  const content = contentInput ? contentInput.value.trim() : '';
+
+  if (!title || !content) {
+    if (statusMsg) statusMsg.textContent = '⚠️ Title aur Note dono likhein.';
+    return;
+  }
+
+  const notes = getSavedNotes();
+  notes.unshift({
+    id: Date.now(),
+    title: title,
+    content: content,
+    date: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+  });
+
+  localStorage.setItem('lifepix_notes', JSON.stringify(notes));
+  titleInput.value = '';
+  contentInput.value = '';
+  if (statusMsg) statusMsg.textContent = '✅ Note save ho gaya!';
+  renderNotesList();
+}
+
+function deleteNote(id) {
+  const updated = getSavedNotes().filter((n) => n.id !== id);
+  localStorage.setItem('lifepix_notes', JSON.stringify(updated));
+  renderNotesList();
+}
+
+function renderNotesList() {
+  const listEl = document.getElementById('notes-list-container');
+  if (!listEl) return;
+
+  const notes = getSavedNotes();
+  if (notes.length === 0) {
+    listEl.innerHTML = '<p style="font-size:0.8rem; color:rgba(255,255,255,0.55); padding:8px 0;">Abhi koi note save nahi hai. Upar apna pehla note likhein!</p>';
+    return;
+  }
+
+  listEl.innerHTML = notes.map((note) => `
+    <div class="list-item" style="flex-direction:column; align-items:flex-start; gap:8px;">
+      <div style="display:flex; justify-content:space-between; width:100%; align-items:center;">
+        <h5 style="font-size:0.92rem;">📝 ${note.title}</h5>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-size:0.7rem; color:rgba(255,255,255,0.5);">${note.date}</span>
+          <button onclick="deleteNote(${note.id})" style="background:rgba(239,68,68,0.2); border:none; color:#fca5a5; padding:4px 8px; border-radius:8px; font-size:0.7rem; cursor:pointer;">Delete</button>
+        </div>
+      </div>
+      <p style="font-size:0.8rem; color:rgba(255,255,255,0.75); line-height:1.4; white-space:pre-wrap;">${note.content}</p>
+    </div>
+  `).join('');
+}
+
+// 3. Screens Data
 const homeHTML = `
   <div class="hero-title-row">
     <h1>Your AI Creative<br>Journey Starts Up</h1>
@@ -75,15 +140,15 @@ const homeHTML = `
   </div>
 
   <div class="quick-pills">
+    <button class="pill-btn" onclick="switchTab('notes')">📝 AI Notes (Active)</button>
     <button class="pill-btn" onclick="switchTab('video')">🎬 Generate Video</button>
     <button class="pill-btn" onclick="switchTab('image')">🖼️ Generate Image</button>
-    <button class="pill-btn" onclick="switchTab('notes')">📝 AI Notes</button>
     <button class="pill-btn" onclick="switchTab('voice')">🎙️ AI Voice</button>
   </div>
 
   <div class="section-header">
     <h3>Start Creating</h3>
-    <span class="beta-tag">UI Preview</span>
+    <span class="beta-tag">Phase 2 Active</span>
   </div>
 
   <div class="featured-card" onclick="switchTab('video')">
@@ -94,7 +159,7 @@ const homeHTML = `
     <div class="wave-visual"></div>
     <div class="featured-text">
       <h4>AI Video Studio (~15s)</h4>
-      <p>Text-to-Video & Photo-to-Video</p>
+      <p>Text-to-Video & Photo-to-Video (UI Preview)</p>
     </div>
   </div>
 
@@ -105,7 +170,7 @@ const homeHTML = `
         <span class="arrow-circle">↗</span>
       </div>
       <h4>Image Studio</h4>
-      <p>Create Stunning Visuals</p>
+      <p>UI Preview • Phase 3</p>
     </div>
 
     <div class="studio-card active-next" onclick="switchTab('notes')">
@@ -114,7 +179,7 @@ const homeHTML = `
         <span class="arrow-circle">↗</span>
       </div>
       <h4>AI Notes & Study</h4>
-      <p>Next Feature Build</p>
+      <p>Working Notes • Tap to Open</p>
     </div>
   </div>
 
@@ -148,6 +213,31 @@ const homeHTML = `
   </div>
 `;
 
+function getNotesScreenHTML() {
+  return `
+    <div class="section-header">
+      <h3>📝 AI Notes & Study</h3>
+      <span class="beta-tag" style="color:#4ade80;">Notes Active</span>
+    </div>
+
+    <div class="studio-card active-next" style="margin-bottom:16px;">
+      <input id="note-title" type="text" placeholder="Note ka Title likhein..." style="width:100%; padding:10px 12px; border-radius:12px; border:1px solid rgba(255,255,255,0.15); background:rgba(0,0,0,0.3); color:#fff; font-size:0.9rem; margin-bottom:10px; outline:none;" />
+      <textarea id="note-content" rows="4" placeholder="Apne study notes ya ideas yahan likhein..." style="width:100%; padding:10px 12px; border-radius:12px; border:1px solid rgba(255,255,255,0.15); background:rgba(0,0,0,0.3); color:#fff; font-size:0.85rem; margin-bottom:10px; outline:none; resize:vertical;"></textarea>
+      
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+        <button onclick="saveNewNote()" style="flex:1; padding:10px; border-radius:14px; border:none; background:linear-gradient(135deg, #8b5cf6, #ec4899); color:#fff; font-weight:600; font-size:0.85rem; cursor:pointer;">💾 Save Note</button>
+        <button onclick="alert('AI Summary ke liye agle step mein AI API connect hogi!')" style="padding:10px 12px; border-radius:14px; border:1px solid rgba(255,255,255,0.15); background:rgba(255,255,255,0.08); color:#fff; font-size:0.78rem; cursor:pointer;">✨ AI Summary (API Pending)</button>
+      </div>
+      <p id="note-status" style="font-size:0.78rem; color:#f4a28c;"></p>
+    </div>
+
+    <div class="section-header">
+      <h3>Saved Notes</h3>
+    </div>
+    <div id="notes-list-container" class="recent-list"></div>
+  `;
+}
+
 const otherScreens = {
   video: `
     <div class="featured-card">
@@ -170,17 +260,6 @@ const otherScreens = {
       </div>
       <h4>AI Image Studio</h4>
       <p>Text prompt se HD images generate karne ka feature Phase 3 mein connect hoga.</p>
-    </div>
-    <button class="pill-btn" onclick="switchTab('home')">← Back to Home</button>
-  `,
-  notes: `
-    <div class="studio-card active-next" style="margin-bottom:16px;">
-      <div class="card-top">
-        <span class="glass-icon">📝</span>
-        <span class="beta-tag">Next Build • Phase 2</span>
-      </div>
-      <h4>AI Notes & Study</h4>
-      <p>Agle step mein hum is feature ko poori tarah working banayenge!</p>
     </div>
     <button class="pill-btn" onclick="switchTab('home')">← Back to Home</button>
   `,
@@ -207,14 +286,10 @@ const otherScreens = {
     <button class="pill-btn" onclick="switchTab('home')">← Back to Home</button>
   `,
   creations: `
-    <div class="studio-card" style="margin-bottom:16px;">
-      <div class="card-top">
-        <span class="glass-icon">📁</span>
-        <span class="beta-tag">Storage • Phase 5</span>
-      </div>
-      <h4>My Creations</h4>
-      <p>Aapke saved notes, images aur videos yahan dikhenge.</p>
+    <div class="section-header">
+      <h3>📁 Saved Notes & Creations</h3>
     </div>
+    <div id="notes-list-container" class="recent-list" style="margin-bottom:16px;"></div>
     <button class="pill-btn" onclick="switchTab('home')">← Back to Home</button>
   `
 };
@@ -223,7 +298,17 @@ function switchTab(target) {
   const mainScreen = document.getElementById('main-screen');
   if (!mainScreen) return;
 
-  mainScreen.innerHTML = target === 'home' ? homeHTML : (otherScreens[target] || homeHTML);
+  if (target === 'home') {
+    mainScreen.innerHTML = homeHTML;
+  } else if (target === 'notes') {
+    mainScreen.innerHTML = getNotesScreenHTML();
+    renderNotesList();
+  } else if (target === 'creations') {
+    mainScreen.innerHTML = otherScreens.creations;
+    renderNotesList();
+  } else {
+    mainScreen.innerHTML = otherScreens[target] || homeHTML;
+  }
 
   document.querySelectorAll('.dock-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.target === target);
