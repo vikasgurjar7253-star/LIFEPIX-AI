@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>LIFEPIX-AI | All-in-One AI Studio</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+  <canvas id="bg-3d-canvas"></canvas>
+
+  <div class="app-shell">
+
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <h1>LIFEPIX<span>-AI</span></h1>
+      </div>
+      <div class="status-pill">Beta v0.1</div>
+    </header>
+
+    <main class="main-content" id="main-screen">
+      
+      <section class="hero-card">
+        <span class="badge">3D Futuristic Studio</span>
+        <h2>Create Beyond Imagination</h2>
+        <p>AI Video, Images, Notes aur Smart Tools — sab ek hi mobile app mein.</p>
+      </section>
+
+      <section class="tools-section">
+        <h3 class="section-title">AI Studios</h3>
+
+        <div class="tools-grid">
+          <div class="tool-card" data-tab="video">
+            <div class="card-top">
+              <span class="tool-icon">🎬</span>
+              <span class="tag preview">UI Preview</span>
+            </div>
+            <h4>AI Video Studio</h4>
+            <p>Text-to-Video & Photo-to-Video (~15s)</p>
+          </div>
+
+          <div class="tool-card" data-tab="image">
+            <div class="card-top">
+              <span class="tool-icon">🖼️</span>
+              <span class="tag preview">UI Preview</span>
+            </div>
+            <h4>AI Image Studio</h4>
+            <p>Text se HD AI images aur art banayein</p>
+          </div>
+
+          <div class="tool-card" data-tab="notes">
+            <div class="card-top">
+              <span class="tool-icon">📝</span>
+              <span class="tag next">Next Build</span>
+            </div>
+            <h4>AI Notes & Study</h4>
+            <p>Smart notes, summaries aur study help</p>
+          </div>
+
+          <div class="tool-card" data-tab="vision">
+            <div class="card-top">
+              <span class="tool-icon">👁️</span>
+              <span class="tag preview">UI Preview</span>
+            </div>
+            <h4>AI Vision & Voice</h4>
+            <p>Photo analysis aur voice assistant</p>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <nav class="bottom-nav">
+      <button class="nav-btn active" data-target="home">
+        <span>🏠</span>
+        <small>Home</small>
+      </button>
+      <button class="nav-btn" data-target="video">
+        <span>🎬</span>
+        <small>Video</small>
+      </button>
+      <button class="nav-btn" data-target="image">
+        <span>🖼️</span>
+        <small>Image</small>
+      </button>
+      <button class="nav-btn" data-target="notes">
+        <span>📝</span>
+        <small>Notes</small>
+      </button>
+      <button class="nav-btn" data-target="creations">
+        <span>✨</span>
+        <small>Saved</small>
+      </button>
+    </nav>
+
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
